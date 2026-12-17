@@ -1,0 +1,252 @@
+<?xml version="1.0"?>
+<!--
+  bay_bot.urdf.xacro  (v2 - tall, wide funnel gripper)
+  Differential-drive robot for the PDE4430 loading-bay task.
+
+  GRIPPER: a full-height front bar (back-stop) plus two tall hinged arms.
+    open  -> arms flare into a wide funnel that guides spheres / the cylinder in
+    closed-> arms cradle the object against the bar; it is carried by CONTACT ONLY
+  The arms span ground height arm_bottom_g .. arm_top_g so they meet a ball
+  at/above its equator.  SET arm_top_g TO >= THE LARGE SPHERE'S RADIUS.
+
+  Spawn footprint: x -0.14 .. +0.34 (0.48 m), y +-0.17 (0.34 m)  -> inside 0.5 x 0.5 m.
+  base_link is at wheel-axle height (ground is z = -0.05).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="bay_bot">
+
+  <!-- ============ Tunable parameters ============ -->
+  <xacro:property name="chassis_l" value="0.28"/>
+  <xacro:property name="chassis_w" value="0.24"/>
+  <xacro:property name="chassis_h" value="0.08"/>
+  <xacro:property name="chassis_m" value="4.0"/>
+  <xacro:property name="wheel_r"   value="0.05"/>
+  <xacro:property name="wheel_w"   value="0.04"/>
+  <xacro:property name="wheel_m"   value="0.4"/>
+  <xacro:property name="wheel_y"   value="0.145"/>
+  <xacro:property name="caster_r"  value="0.02"/>
+  <xacro:property name="caster_x"  value="0.11"/>
+
+  <!-- Gripper geometry (heights are measured from the GROUND) -->
+  <xacro:property name="arm_bottom_g" value="0.02"/>
+  <xacro:property name="arm_top_g"    value="0.22"/>   <!-- >= large-sphere radius! -->
+  <xacro:property name="arm_h"        value="${arm_top_g - arm_bottom_g}"/>
+  <xacro:property name="hinge_z"      value="${(arm_top_g + arm_bottom_g)/2 - wheel_r}"/>  <!-- rel. base_link -->
+  <xacro:property name="arm_len"      value="0.20"/>
+  <xacro:property name="arm_th"       value="0.015"/>
+  <xacro:property name="arm_m"        value="0.15"/>
+  <xacro:property name="hinge_x"      value="0.14"/>
+  <xacro:property name="hinge_y"      value="0.15"/>
+  <xacro:property name="bar_w"        value="0.34"/>
+
+  <!-- Sensor masts: keep lidar above the arms, camera looking over them -->
+  <xacro:property name="lidar_z"  value="${arm_top_g - wheel_r + 0.10}"/>
+  <xacro:property name="camera_z" value="${arm_top_g - wheel_r + 0.14}"/>
+
+  <!-- ============ Materials ============ -->
+  <material name="blue"><color rgba="0.1 0.2 0.8 1"/></material>
+  <material name="black"><color rgba="0.05 0.05 0.05 1"/></material>
+  <material name="orange"><color rgba="1.0 0.5 0.0 1"/></material>
+  <material name="grey"><color rgba="0.6 0.6 0.6 1"/></material>
+
+  <!-- ============ Inertia macros ============ -->
+  <xacro:macro name="box_inertial" params="m x y z">
+    <inertial><mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0" iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="cyl_inertial" params="m r h">
+    <inertial><mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0" iyy="${m*(3*r*r+h*h)/12}" iyz="0" izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="sphere_inertial" params="m r">
+    <inertial><mass value="${m}"/>
+      <inertia ixx="${0.4*m*r*r}" ixy="0" ixz="0" iyy="${0.4*m*r*r}" iyz="0" izz="${0.4*m*r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ============ Chassis ============ -->
+  <link name="base_link">
+    <visual><origin xyz="0 0 0.01"/><geometry><box size="${chassis_l} ${chassis_w} ${chassis_h}"/></geometry><material name="blue"/></visual>
+    <collision><origin xyz="0 0 0.01"/><geometry><box size="${chassis_l} ${chassis_w} ${chassis_h}"/></geometry></collision>
+    <inertial>
+      <origin xyz="0 0 0.01"/>
+      <mass value="${chassis_m}"/>
+      <inertia ixx="${chassis_m*(chassis_w*chassis_w+chassis_h*chassis_h)/12}" ixy="0" ixz="0"
+               iyy="${chassis_m*(chassis_l*chassis_l+chassis_h*chassis_h)/12}" iyz="0"
+               izz="${chassis_m*(chassis_l*chassis_l+chassis_w*chassis_w)/12}"/>
+    </inertial>
+  </link>
+
+  <!-- ============ Drive wheels ============ -->
+  <xacro:macro name="wheel" params="name y">
+    <link name="${name}_wheel">
+      <visual><geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry><material name="black"/></visual>
+      <collision><geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry></collision>
+      <xacro:cyl_inertial m="${wheel_m}" r="${wheel_r}" h="${wheel_w}"/>
+    </link>
+    <joint name="${name}_wheel_joint" type="continuous">
+      <parent link="base_link"/><child link="${name}_wheel"/>
+      <origin xyz="0 ${y} 0" rpy="${-pi/2} 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.05" friction="0.02"/>
+    </joint>
+    <gazebo reference="${name}_wheel"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
+  </xacro:macro>
+  <xacro:wheel name="left"  y="${wheel_y}"/>
+  <xacro:wheel name="right" y="${-wheel_y}"/>
+
+  <!-- ============ Frictionless casters ============ -->
+  <xacro:macro name="caster" params="name x">
+    <link name="${name}_caster">
+      <visual><geometry><sphere radius="${caster_r}"/></geometry><material name="grey"/></visual>
+      <collision><geometry><sphere radius="${caster_r}"/></geometry></collision>
+      <xacro:sphere_inertial m="0.05" r="${caster_r}"/>
+    </link>
+    <joint name="${name}_caster_joint" type="fixed">
+      <parent link="base_link"/><child link="${name}_caster"/>
+      <origin xyz="${x} 0 ${-wheel_r+caster_r}"/>
+    </joint>
+    <gazebo reference="${name}_caster"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+  </xacro:macro>
+  <xacro:caster name="front" x="${caster_x}"/>
+  <xacro:caster name="rear"  x="${-caster_x}"/>
+
+  <!-- ============ Gripper back-stop bar (fixed) ============ -->
+  <link name="front_bar">
+    <visual><geometry><box size="0.02 ${bar_w} ${arm_h}"/></geometry><material name="orange"/></visual>
+    <collision><geometry><box size="0.02 ${bar_w} ${arm_h}"/></geometry></collision>
+    <xacro:box_inertial m="0.2" x="0.02" y="${bar_w}" z="${arm_h}"/>
+  </link>
+  <joint name="front_bar_joint" type="fixed">
+    <parent link="base_link"/><child link="front_bar"/>
+    <origin xyz="${hinge_x - 0.01} 0 ${hinge_z}"/>
+  </joint>
+  <gazebo reference="front_bar"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
+
+  <!-- ============ Gripper arms ============
+       Axis +z: positive angle swings the tip towards +y.
+       left : negative = close, positive = open
+       right: positive = close, negative = open -->
+  <xacro:macro name="arm" params="name y lower upper">
+    <link name="${name}_arm">
+      <visual><origin xyz="${arm_len/2} 0 0"/><geometry><box size="${arm_len} ${arm_th} ${arm_h}"/></geometry><material name="orange"/></visual>
+      <collision><origin xyz="${arm_len/2} 0 0"/><geometry><box size="${arm_len} ${arm_th} ${arm_h}"/></geometry></collision>
+      <inertial>
+        <origin xyz="${arm_len/2} 0 0"/>
+        <mass value="${arm_m}"/>
+        <inertia ixx="${arm_m*(arm_th*arm_th+arm_h*arm_h)/12}" ixy="0" ixz="0"
+                 iyy="${arm_m*(arm_len*arm_len+arm_h*arm_h)/12}" iyz="0"
+                 izz="${arm_m*(arm_len*arm_len+arm_th*arm_th)/12}"/>
+      </inertial>
+    </link>
+    <joint name="${name}_arm_joint" type="revolute">
+      <parent link="base_link"/><child link="${name}_arm"/>
+      <origin xyz="${hinge_x} ${y} ${hinge_z}"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${lower}" upper="${upper}" effort="6.0" velocity="1.5"/>
+      <dynamics damping="0.2" friction="0.05"/>
+    </joint>
+    <gazebo reference="${name}_arm"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
+  </xacro:macro>
+  <xacro:arm name="left"  y="${hinge_y}"  lower="-0.70" upper="1.1"/>
+  <xacro:arm name="right" y="${-hinge_y}" lower="-1.1"  upper="0.70"/>
+
+  <!-- ============ Lidar on a mast (above arm height) ============ -->
+  <link name="lidar_mast">
+    <visual><origin xyz="0 0 ${(lidar_z-0.05)/2}"/><geometry><cylinder radius="0.01" length="${lidar_z-0.05}"/></geometry><material name="grey"/></visual>
+    <inertial><origin xyz="0 0 ${(lidar_z-0.05)/2}"/><mass value="0.05"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/></inertial>
+  </link>
+  <joint name="lidar_mast_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar_mast"/><origin xyz="-0.08 0 0.05"/>
+  </joint>
+
+  <link name="lidar_link">
+    <visual><geometry><cylinder radius="0.03" length="0.04"/></geometry><material name="black"/></visual>
+    <collision><geometry><cylinder radius="0.03" length="0.04"/></geometry></collision>
+    <xacro:cyl_inertial m="0.1" r="0.03" h="0.04"/>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar_link"/><origin xyz="-0.08 0 ${lidar_z}"/>
+  </joint>
+
+  <!-- ============ Camera on a mast (looks forward/down OVER the arms) ============ -->
+  <link name="camera_mast">
+    <visual><origin xyz="0 0 ${(camera_z-0.05)/2}"/><geometry><cylinder radius="0.01" length="${camera_z-0.05}"/></geometry><material name="grey"/></visual>
+    <inertial><origin xyz="0 0 ${(camera_z-0.05)/2}"/><mass value="0.05"/><inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/></inertial>
+  </link>
+  <joint name="camera_mast_joint" type="fixed">
+    <parent link="base_link"/><child link="camera_mast"/><origin xyz="0.10 0 0.05"/>
+  </joint>
+
+  <link name="camera_link">
+    <visual><geometry><box size="0.03 0.06 0.03"/></geometry><material name="black"/></visual>
+    <collision><geometry><box size="0.03 0.06 0.03"/></geometry></collision>
+    <xacro:box_inertial m="0.05" x="0.03" y="0.06" z="0.03"/>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/><child link="camera_link"/>
+    <origin xyz="0.10 0 ${camera_z}" rpy="0 0.5 0"/>
+  </joint>
+
+  <!-- ============ Gazebo sensors (world needs the Sensors system) ============ -->
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <gz_frame_id>lidar_link</gz_frame_id>
+      <topic>scan</topic>
+      <update_rate>10</update_rate>
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <lidar>
+        <scan><horizontal>
+          <samples>360</samples><resolution>1</resolution>
+          <min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle>
+        </horizontal></scan>
+        <range><min>0.12</min><max>8.0</max><resolution>0.01</resolution></range>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="camera_link">
+    <sensor name="camera" type="camera">
+      <gz_frame_id>camera_link</gz_frame_id>
+      <topic>camera/image_raw</topic>
+      <update_rate>15</update_rate>
+      <always_on>true</always_on>
+      <camera>
+        <horizontal_fov>1.4</horizontal_fov>
+        <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+        <clip><near>0.05</near><far>10.0</far></clip>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <!-- ============ ros2_control ============ -->
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
+    <joint name="left_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="right_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="left_arm_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="right_arm_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find bay_bot)/config/controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+</robot>
