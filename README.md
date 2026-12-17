@@ -109,7 +109,6 @@ Each command in its own terminal, with `source ~/ros2_ws/install/setup.bash`.
    ros2 topic pub --once /arm_controller/commands std_msgs/msg/Float64MultiArray "{data: [1.0, -1.0]}"   # open
    ros2 topic pub --once /arm_controller/commands std_msgs/msg/Float64MultiArray "{data: [-0.6, 0.6]}"   # close
    ```
-6. **Visualise** (optional) – `rviz2 --ros-args -p use_sim_time:=true`, Fixed Frame `odom`; add RobotModel, TF, LaserScan `/scan`, Image `/camera/image_raw`.
 
 **Delivery procedure:** open arms → drive square onto the object → (sphere) push straight through the
 strip into the bay, or close arms to cradle and carry → drive through the opening → open arms and reverse out.
